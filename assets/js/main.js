@@ -406,7 +406,16 @@
 
   /* header tucks away on the way down; menu */
   let last = 0;
-  addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 6) { top.classList.toggle('hide', y > last && y > 90 && !menu.classList.contains('open')); last = y; } }, { passive: true });
+  /* the WhatsApp helper waits until the opening screen is done, and steps aside for the poster controls and the footer, which has its own link. Its code loads on first use. */
+  const bubble = $('.chat-b'), peek = () => {
+    const r = !small() && $('.bf .row')?.getBoundingClientRect(), covers = r && r.top < innerHeight - 10 && r.bottom > innerHeight - 95; // never sit on the poster controls
+    bubble.classList.toggle('on', !covers && scrollY > innerHeight * .6 && scrollY < document.documentElement.scrollHeight - innerHeight * 1.25);
+  };
+  let helper; addEventListener('click', e => {
+    const a = e.target.closest?.('[data-chat]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); closeMenu();
+    (helper ||= new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: bubble.dataset.src, onload: () => OddChat.ready.then(ok, no), onerror: no })))).then(() => OddChat.open(a)).catch(() => { helper = null; location.href = a.href; });
+  });
+  addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 6) { top.classList.toggle('hide', y > last && y > 90 && !menu.classList.contains('open')); last = y; } peek(); }, { passive: true });
   const others = () => [$('#page'), $('.brand')];
   function closeMenu() { if (menu.hidden || !menu.classList.contains('open')) return; menu.classList.remove('open'); burger.setAttribute('aria-expanded', 'false'); others().forEach(x => { x.inert = false; }); lenis?.start(); setTimeout(() => { if (!menu.classList.contains('open')) menu.hidden = true; }, calm ? 0 : 800); }
   burger.onclick = () => {
