@@ -31,17 +31,17 @@
   const openKey = () => gsap.timeline({ onComplete: () => gsap.set([lock, lockHead], { visibility: 'hidden' }) })
     .to(lockHead, { scale: 0, rotate: 30, duration: .26, ease: 'back.in(1.6)' }).to(state, { s: 1.15, duration: .4, ease: 'back.out(1.5)', onUpdate: turn }, '-=.08').to(state, { s: 9.5, duration: .7, ease: 'power3.inOut', onUpdate: turn }, '-=.05');
 
-  /* text splitting, kept readable for screen readers */
+  /* text splitting. The words are in the page once: whole words stay plain text, single letters are hidden behind the heading's label */
   const split = (el, by) => {
     if (el.dataset.done) return $$('.' + by, el);
     const words = el.textContent.trim().split(/\s+/); el.dataset.done = 1;
-    const sr = Object.assign(document.createElement('span'), { className: 'vh', textContent: words.join(' ') }), vis = document.createElement('span'); vis.ariaHidden = 'true';
+    const vis = document.createElement('span'); if (by === 'ch') { el.setAttribute('aria-label', words.join(' ')); vis.setAttribute('aria-hidden', 'true'); }
     words.forEach((w, i) => {
       const b = document.createElement('span'); b.className = by === 'ch' ? 'wd' : 'mw';
       if (by === 'ch') for (const c of w) b.append(Object.assign(document.createElement('span'), { className: 'ch', textContent: c })); else b.append(Object.assign(document.createElement('span'), { className: by, textContent: w }));
       vis.append(b, i < words.length - 1 ? ' ' : '');
     });
-    el.replaceChildren(sr, vis); return $$('.' + by, el);
+    el.replaceChildren(vis); return $$('.' + by, el);
   };
 
   /* cursor tag */
@@ -153,18 +153,17 @@
       }));
     }
 
-    /* campaign browser */
+    /* campaign browser: one index decides the title, the words and the artwork, in the same frame */
     const show = $('.show', page);
     if (show && !small()) {
-      const go = $$('[data-go]', show), sl = $$('.sl', show), sd = $$('.sd', show), n = sl.length; let now = 0;
+      const go = $$('[data-go]', show), sl = $$('.sl', show), sd = $$('.sd', show), pieces = $$('.sl .a', show), n = sl.length; let now = 0;
       const head = () => top.classList.toggle('nav-light', getComputedStyle(sl[now]).color !== INK);
       const pick = i => {
         if (i === now) return; const d = i > now ? 1 : -1, was = now; now = i;
         go.forEach((b, k) => { b.parentNode.classList.toggle('on', k === i); k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
         sl.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('was', k === was); }); sd.forEach((s, k) => s.classList.toggle('on', k === i)); head();
-        if (calm) return; gsap.killTweensOf(sl); gsap.set(sl, { clearProps: 'clipPath,transform' });
-        gsap.fromTo(sl[i], { clipPath: d > 0 ? 'inset(100% 0% 0% 0%)' : 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: .85, ease: 'power4.inOut', clearProps: 'clipPath' });
-        gsap.to(sl[was], { yPercent: -16 * d, duration: .85, ease: 'power4.inOut' }); arrive($('.art', sl[i]), d, .22);
+        if (calm) return; const a = $$('.a', sl[i]); gsap.killTweensOf(pieces); gsap.set(pieces, { clearProps: 'transform' });
+        gsap.from(a, { y: 34 * d, duration: .55, ease: 'power3.out', stagger: .03, clearProps: 'transform' });
       };
       const st = ScrollTrigger.create({ trigger: show, start: 'top top', end: 'bottom bottom', onUpdate: s => pick(Math.min(n - 1, Math.floor(s.progress * n))), onToggle: s => s.isActive ? head() : top.classList.remove('nav-light') });
       const to = i => calm ? pick(i) : glide(st.start + (st.end - st.start) * (i + .5) / n);
@@ -176,34 +175,41 @@
     const ready = new IntersectionObserver(es => es.forEach(async ({ target: t, isIntersecting }) => { if (!isIntersecting) return; ready.unobserve(t); for (const i of $$('img', t)) { i.loading = 'eager'; await i.decode().catch(() => {}); } }), { rootMargin: '180% 0px' });
     $$('.show,.spin,.bw', page).forEach(x => ready.observe(x)); off.push(() => ready.disconnect());
 
-    /* poster barrel: drag it, flick it, or let it drift */
+    /* poster ring: turns by itself while it is on screen. Pointing at a poster, dragging, the arrows or the pause button hold it; afterwards it eases back in */
     const bw = $('.bw', page);
     if (bw) {
-      const r = $$('.r', bw), n = r.length, stepA = Math.PI * 2 / n, m = { i: calm ? 1 : 0 }; let rot = 0, v = 0, to = null, down = null, seen = false, hover = false, idle = 0;
+      const r = $$('.r', bw), n = r.length, stepA = Math.PI * 2 / n, m = { i: calm ? 1 : 0 }; let rot = 0, v = 0, to = null, down = null, seen = false, over = 0, rest = 0, speed = 0, paused = false; const TURN = .1; // radians a second: one poster every 4.5 seconds
       const draw = () => {
         const w = r[0].offsetWidth, R = w * n / (Math.PI * 2) * 1.12, t = gsap.parseEase('power2.inOut')(m.i), R1 = Math.min(innerWidth * .34, innerHeight * .36);
         r.forEach((e, i) => {
-          let a = i * stepA + rot; a = Math.atan2(Math.sin(a), Math.cos(a)); const c = Math.cos(a), g = i * stepA - Math.PI / 2 + (1 - t) * 1.6;
+          let a = i * stepA + rot; a = Math.atan2(Math.sin(a), Math.cos(a)); const c = Math.cos(a), g = i * stepA + rot - Math.PI / 2 + (1 - t) * 1.6;
           const x = gsap.utils.interpolate(Math.cos(g) * R1, Math.sin(a) * R, t), y = Math.sin(g) * R1 * (1 - t), z = (c - 1) * R * t;
           e.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px) rotateY(${(a * 57.3 * t).toFixed(2)}deg) scale(${(.34 + .66 * t).toFixed(3)})`;
           const o = t < 1 ? 1 - t * (1 - unit((c + .05) / .4)) : unit((c + .05) / .4); e.style.opacity = o.toFixed(2); e.style.visibility = o < .02 ? 'hidden' : 'visible'; e.style.zIndex = Math.round(500 + c * 400); e.tabIndex = o > .6 && m.i > .9 ? 0 : -1;
         });
       };
-      const run = () => {
-        if (!seen) return;
-        if (down) { /* the hand is in charge */ } else if (to !== null) { rot += (to - rot) * .12; if (Math.abs(to - rot) < .001) { rot = to; to = null; idle = 60; } }
-        else if (Math.abs(v) > .0008) { rot += v; v *= .955; idle = 90; } else if (--idle < 0 && !hover && !calm && !bw.contains(document.activeElement)) rot -= .0016; else if (m.i >= 1 && !calm) return;
-        draw();
+      const run = (time, dt) => {
+        if (!seen) return; const s = Math.min(dt, 50) / 1000, t = performance.now(), f = s * 60, was = rot;
+        if (down) { speed = 0; rest = t + 1200; } // the hand is in charge
+        else if (to !== null) { speed = 0; rot += (to - rot) * (1 - Math.pow(.88, f)); if (Math.abs(to - rot) < .001) { rot = to; to = null; rest = t + 1200; } }
+        else if (Math.abs(v) > .0008) { speed = 0; rot += v * f; v *= Math.pow(.955, f); rest = t + 700; }
+        else {
+          const hold = calm || paused || view.isOpen || t < rest || t - over < 4000 || bw.matches(':focus-visible') || $(':focus-visible', bw);
+          speed += ((hold ? 0 : TURN) - speed) * (1 - Math.exp(-s * (hold ? 5 : 1.8))); if (speed < .0005 && hold) speed = 0; rot -= speed * s;
+        }
+        if (rot !== was) draw();
       };
       gsap.ticker.add(run); off.push(() => gsap.ticker.remove(run));
       const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(bw); off.push(() => io.disconnect());
       const spin = d => { to = Math.round((to ?? rot) / stepA - d) * stepA; v = 0; if (calm) { rot = to; to = null; draw(); } };
-      on(bw, 'pointerenter', () => { hover = fine; }); on(bw, 'pointerleave', () => { hover = false; });
+      /* only a pointer that really moves onto a poster holds the ring, so scrolling to it with a resting mouse does not; a mouse left still for 4 seconds lets go */
+      let px = null; on(bw, 'pointermove', e => { const at = e.clientX + ' ' + e.clientY; if (e.pointerType === 'mouse' && px !== null && at !== px) over = e.target.closest('.r') ? performance.now() : 0; px = at; }); on(bw, 'pointerleave', () => { over = 0; });
+      const rb = $('[data-rot]', page); if (calm) rb.hidden = true; else on(rb, 'click', () => { paused = !paused; rb.classList.toggle('off', paused); rb.setAttribute('aria-label', paused ? 'Start rotation' : 'Pause rotation'); });
       on(bw, 'pointerdown', e => { if (e.button) return; down = { x: e.clientX, t: e.clientX, rot, moved: false }; v = 0; to = null; });
       on(window, 'pointermove', e => { if (!down) return; if (!down.moved && Math.abs(e.clientX - down.x) < 7) return; down.moved = true; const k = 1 / (r[0].offsetWidth * n / (Math.PI * 2) * 1.12); v = v * .5 + (e.clientX - down.t) * k * .5; down.t = e.clientX; rot = down.rot + (e.clientX - down.x) * k; draw(); });
       const up = () => { if (down?.moved) { bw.dataset.dragged = 1; setTimeout(() => delete bw.dataset.dragged, 60); v = clamp(-.16, .16, v); } down = null; };
       on(window, 'pointerup', up); on(window, 'pointercancel', up);
-      r.forEach(e => on(e, 'click', () => { if (bw.dataset.dragged) return; view.open(e); }));
+      on(bw, 'click', e => { const p = !bw.dataset.dragged && e.target.closest('.r'); if (p) view.open(p); });
       on(bw, 'keydown', e => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); spin(k); } }); $$('[data-spin]', page).forEach(b => on(b, 'click', () => spin(+b.dataset.spin)));
       if (!calm) { const tw = gsap.to(m, { i: 1, ease: 'none', onUpdate: draw, scrollTrigger: { trigger: '.barrel', start: 'top 75%', end: 'top 2%', scrub: true } }); off.push(() => { tw.scrollTrigger.kill(); tw.kill(); }); }
       draw(); on(window, 'resize', draw);
@@ -257,8 +263,11 @@
           .fromTo('.hero-v video', { scale: 1.22 }, { scale: 1, ease: 'power1.out', duration: .9 }, 0)
           .to(hc, { x: i => (i < 3 ? -1 : 1) * [.42, .55, .4, .55, .4, .42][i] * innerWidth, y: i => [-.28, -.02, .34, .04, -.3, .34][i] * innerHeight, scale: i => [1.5, 1.9, 1.4, 1.8, 1.5, 1.6][i], rotate: i => (i < 3 ? -1 : 1) * [26, 14, 30, 16, 24, 32][i], duration: .46, stagger: .012, ease: 'power2.in' }, 0)
           .to($$('.what,.look,.down', hero), { opacity: 0, y: -40, duration: .12 }, 0)
-          /* letters leave one by one, half towards you and half away */
-          .to(L, { z: i => i % 2 ? 620 : -900, y: i => -(i % 2 ? .5 : .34) * innerHeight, rotateX: i => i % 2 ? -50 : 60, opacity: 0, duration: .3, stagger: .022, ease: 'power2.in' }, .4)
+          /* the two words part like doors: each scales as one piece from its outer side, its letters only ever spread apart, and both are gone before the keyhole is */
+          .to('.w1', { scale: 1.45, x: () => small() ? 0 : -.05 * innerWidth, y: () => small() ? -.05 * innerHeight : 0, transformOrigin: small() ? '0% 100%' : '100% 100%', ease: 'power2.in', duration: .4 }, .06)
+          .to('.w2', { scale: 1.45, x: () => small() ? 0 : .05 * innerWidth, transformOrigin: small() ? '0% 0%' : '0% 100%', ease: 'power2.in', duration: .4 }, .06)
+          .to($$('.w1 i', hero), { x: i => (small() ? i : i - 2) * innerWidth * .012, ease: 'power2.in', duration: .4 }, .06).to($$('.w2 i', hero), { x: i => i * innerWidth * .012, ease: 'power2.in', duration: .4 }, .06)
+          .to('.title', { opacity: 0, ease: 'power1.in', duration: .24 }, .2)
           .to('.reel', { opacity: 0, duration: .06 }, .94);
       }
 
@@ -408,8 +417,9 @@
   let last = 0;
   /* the WhatsApp helper waits until the opening screen is done, and steps aside for the poster controls and the footer, which has its own link. Its code loads on first use. */
   const bubble = $('.chat-b'), peek = () => {
-    const r = !small() && $('.bf .row')?.getBoundingClientRect(), covers = r && r.top < innerHeight - 10 && r.bottom > innerHeight - 95; // never sit on the poster controls
-    bubble.classList.toggle('on', !covers && scrollY > innerHeight * .6 && scrollY < document.documentElement.scrollHeight - innerHeight * 1.25);
+    const r = $('.bf .row')?.getBoundingClientRect(), covers = r && r.top < innerHeight - 10 && r.bottom > innerHeight - 95; // never sit on the poster controls
+    const from = small() && $('.hero') ? $('.hero').offsetHeight - innerHeight * .3 : innerHeight * .6; // on phones the showreel button spans the opening screen
+    bubble.classList.toggle('on', !covers && scrollY > from && scrollY < document.documentElement.scrollHeight - innerHeight * 1.25);
   };
   let helper; addEventListener('click', e => {
     const a = e.target.closest?.('[data-chat]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); closeMenu();
