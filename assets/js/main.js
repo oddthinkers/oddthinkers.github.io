@@ -10,10 +10,10 @@
   const top = $('.top'), menu = $('#menu'), burger = $('.burger'), mouse = { x: innerWidth * .7, y: innerHeight * .3 };
 
   /* smooth scroll: native on touch, eased on wheels */
-  const lenis = calm ? null : new Lenis({ lerp: .12, anchors: true });
+  const lenis = calm || !fine ? null : new Lenis({ lerp: .12, anchors: true });
   if (lenis) { lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0); }
-  const jump = y => lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y);
-  const glide = (y, o = {}) => lenis ? lenis.scrollTo(y, { duration: 1.1, ...o }) : scrollTo(0, y);
+  const jump = y => lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo({ top: y, behavior: 'instant' });
+  const glide = (y, o = {}) => lenis ? lenis.scrollTo(y, { duration: 1.1, ...o }) : scrollTo({ top: y, behavior: calm ? 'instant' : 'smooth' });
 
   /* the keyhole: one shape opens and closes every page */
   const lock = $('.lock'), hole = $('.lock path'), lockHead = $('.lock-head'), state = { s: 0 };
@@ -55,7 +55,7 @@
   const blink = (l, n = 1) => { l.classList.add('blink'); setTimeout(() => { l.classList.remove('blink'); if (n > 1) setTimeout(() => blink(l, n - 1), 110); }, 130); };
   if (!calm) {
     gsap.ticker.add(time => {
-      if (++tick % 2) return;
+      if (++tick % (fine ? 2 : 4)) return;
       if (!fine) { mouse.x = innerWidth * (.5 + Math.cos(time * .7) * .5); mouse.y = innerHeight * (.5 + Math.sin(time * 1.1) * .5); }
       for (const e of eye) {
         const r = e.l.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
@@ -97,10 +97,24 @@
     const here = page.dataset.file || location.pathname.split('/').pop() || 'index.html';
     $$('.top nav a').forEach(a => a.getAttribute('href') === here ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 
+    /* phones: only the two loops nearest the middle of the screen play, and a new one starts once the scroll settles */
+    const seen = new Set(); let calmDown = 0;
+    const two = () => {
+      const far = v => { const r = v.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2); };
+      const list = [...seen].map(v => [far(v), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]), go = new Set(list.slice(0, low ? 1 : 2));
+      list.forEach(v => {
+        if (!go.has(v)) { delete v.dataset.near; return v.pause(); }
+        v.dataset.near = 1; if (!v.src) { v.src = v.dataset.m || v.dataset.src; v.addEventListener('playing', () => v.classList.add('ready'), { once: true }); }
+        if (!view.isOpen && v.paused) v.play().catch(() => {});
+      });
+    };
+    const rest = () => { clearTimeout(calmDown); calmDown = setTimeout(two, 170); };
+    if (!fine) { on(document, 'scroll', rest, { passive: true, capture: true }); off.push(() => clearTimeout(calmDown)); }
+
     /* silent loops load and play only while they are on screen */
     const near = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting }) => {
-      if (!isIntersecting) { delete v.dataset.near; return v.pause(); }
-      if (calm || saver) return; v.dataset.near = 1;
+      if (!isIntersecting) { delete v.dataset.near; seen.delete(v); return v.pause(); }
+      if (calm || saver) return; if (!fine) { seen.add(v); return rest(); } v.dataset.near = 1;
       if (!v.src) { v.src = v.dataset.m && small() ? v.dataset.m : v.dataset.src; v.addEventListener('playing', () => v.classList.add('ready'), { once: true }); }
       if (!view.isOpen) v.play().catch(() => {});
     }), { threshold: .15 });
@@ -243,7 +257,8 @@
       $$('.split', page).forEach(h => gsap.from(split(h, 'ch'), { yPercent: 46, rotate: i => (i % 2 ? 1 : -1) * 14, scale: .72, duration: 1.1, ease: 'expo.out', stagger: .022, delay: lead - .1 }));
       /* section titles: words rise through a mask, or stretch open with the scroll */
       $$('.wipe', page).forEach(h => gsap.from(split(h, 'wp'), { yPercent: 118, rotate: 5, duration: 1, ease: 'expo.out', stagger: .045, scrollTrigger: { trigger: h, start: 'top 88%' } }));
-      $$('.stretch', page).forEach(h => gsap.fromTo(h, { '--fs': '62%' }, { '--fs': '104%', ease: 'none', scrollTrigger: { trigger: h, start: 'top 96%', end: 'top 45%', scrub: .4 } }));
+      if (small()) $$('.stretch', page).forEach(h => gsap.from(h, { scaleX: .7, transformOrigin: '0% 50%', duration: .9, ease: 'expo.out', clearProps: 'transform', scrollTrigger: { trigger: h, start: 'top 92%' } }));
+      else $$('.stretch', page).forEach(h => gsap.fromTo(h, { '--fs': '62%' }, { '--fs': '104%', ease: 'none', scrollTrigger: { trigger: h, start: 'top 96%', end: 'top 45%', scrub: .4 } }));
 
       const hero = $('.hero', page);
       if (hero) {
@@ -301,21 +316,24 @@
       const nx = $('.next', page); if (nx && !small()) gsap.timeline({ scrollTrigger: { trigger: nx, start: 'top 90%', end: 'top 15%', scrub: true } }).fromTo('.next-i', { clipPath: 'inset(46% 0% 0% 62%)' }, { clipPath: 'inset(0% 0% 0% 0%)', ease: 'none' }, 0).from('.next h2', { x: -140, ease: 'none' }, 0);
 
       /* films open like shutters, alternating */
-      $$('.film', page).forEach((f, i) => { const p = $('.play', f); gsap.from(p, { clipPath: i % 2 ? 'inset(0% 0% 100% 0% round 18px)' : 'inset(100% 0% 0% 0% round 18px)', duration: 1, ease: 'power4.inOut', clearProps: 'clipPath', scrollTrigger: { trigger: f, start: 'top 92%' } }); gsap.from($$('img,video', p), { yPercent: i % 2 ? 24 : -24, duration: 1, ease: 'power4.inOut', clearProps: 'transform', scrollTrigger: { trigger: f, start: 'top 92%' } }); });
+      if (small()) $$('.film', page).forEach((f, i) => gsap.from(f, { y: 54, rotate: i % 2 ? 2.5 : -2.5, duration: .7, ease: 'power3.out', clearProps: 'transform', scrollTrigger: { trigger: f, start: 'top 98%' } }));
+      else $$('.film', page).forEach((f, i) => { const p = $('.play', f); gsap.from(p, { clipPath: i % 2 ? 'inset(0% 0% 100% 0% round 18px)' : 'inset(100% 0% 0% 0% round 18px)', duration: 1, ease: 'power4.inOut', clearProps: 'clipPath', scrollTrigger: { trigger: f, start: 'top 92%' } }); gsap.from($$('img,video', p), { yPercent: i % 2 ? 24 : -24, duration: 1, ease: 'power4.inOut', clearProps: 'transform', scrollTrigger: { trigger: f, start: 'top 92%' } }); });
       $$('.widefilm', page).forEach(w => gsap.from(w, { clipPath: 'inset(18% 24% round 40px)', scrollTrigger: { trigger: w, start: 'top 92%', end: 'top 25%', scrub: true } }));
       $$('.list li', page).forEach((l, i) => gsap.from($('h3', l), { x: i % 2 ? 120 : -120, opacity: 0, duration: .9, ease: 'expo.out', scrollTrigger: { trigger: l, start: 'top 97%' } }));
 
       /* see all my works: each hand of cards opens as it arrives, the keyhole opens on the game, three rows drift past each other */
-      $$('.fan', page).forEach(f => { const c = $$('.fc', f), m = (c.length - 1) / 2; gsap.from(c, { xPercent: i => (m - i) * (c.length > 3 ? 62 : 74), yPercent: 46, rotate: i => (m - i) * 13, ease: 'power2.out', stagger: .05, scrollTrigger: { trigger: f, start: 'top 98%', end: 'top 34%', scrub: .5 } }); });
-      $$('.kh', page).forEach(k => gsap.from(k, { scale: .16, rotate: -24, ease: 'back.out(1.3)', scrollTrigger: { trigger: k.parentNode, start: 'top 90%', end: 'top 30%', scrub: .5 } }));
+      $$('.fan', page).forEach(f => { const c = $$('.fc', f), m = (c.length - 1) / 2; gsap.from(c, { xPercent: i => (m - i) * (c.length > 3 ? 62 : 74), yPercent: 46, rotate: i => (m - i) * 13, ...(small() ? { duration: .9, ease: 'back.out(1.25)', stagger: .06, clearProps: 'transform,willChange', scrollTrigger: { trigger: f, start: 'top 82%' } } : { ease: 'power2.out', stagger: .05, scrollTrigger: { trigger: f, start: 'top 98%', end: 'top 34%', scrub: .5 } }) }); });
+      $$('.kh', page).forEach(k => gsap.from(k, { scale: .16, rotate: -24, ease: 'back.out(1.3)', ...(small() ? { duration: .9, clearProps: 'transform', scrollTrigger: { trigger: k.parentNode, start: 'top 82%' } } : { scrollTrigger: { trigger: k.parentNode, start: 'top 90%', end: 'top 30%', scrub: .5 } }) }));
       const flow = $('.flow', page); if (flow) $$('.fr', flow).forEach(r => {
-        const t = $('.ft', r), far = () => Math.min(0, innerWidth * 1.04 - t.scrollWidth), d = +r.dataset.dir;
+        const t = $('.ft', r); if (small()) { if (+r.dataset.dir > 0) r.scrollLeft = 150; gsap.fromTo(t, { x: -34 * r.dataset.dir }, { x: 34 * r.dataset.dir, ease: 'none', scrollTrigger: { trigger: flow, start: 'top bottom', end: 'bottom top', scrub: true } }); return; }
+        const far = () => Math.min(0, innerWidth * 1.04 - t.scrollWidth), d = +r.dataset.dir;
         gsap.fromTo(t, { x: () => d < 0 ? 0 : far() }, { x: () => d < 0 ? far() : 0, ease: 'none', scrollTrigger: { trigger: flow, start: 'top bottom', end: 'bottom top', scrub: .6, invalidateOnRefresh: true } });
         on(r, 'focusin', e => { if (!e.target.matches(':focus-visible')) return; const b = e.target.getBoundingClientRect(); if (b.left < 20 || b.right > innerWidth - 20) gsap.to(t, { x: '+=' + (innerWidth / 2 - b.left - b.width / 2), duration: .4 }); });
       });
       /* the full page: campaign art arrives the way it does on its own page, sites tip up, videos and posts are dealt in */
       $$('.cg-p', page).forEach(c => ScrollTrigger.create({ trigger: c, start: 'top 84%', once: true, onEnter: () => arrive($('.art', c)) }));
-      $$('.ws-g li', page).forEach((l, i) => gsap.from($('.ws-p', l), { rotationX: 38, transformPerspective: 1100, transformOrigin: '50% 100%', y: 90, scale: .92, ease: 'power2.out', scrollTrigger: { trigger: l, start: 'top 100%', end: 'top 48%', scrub: .4 } }));
+      if (small()) $$('.ws-g,.cg', page).forEach(g => gsap.from([...g.children].slice(0, 3), { x: 130, rotate: 4, duration: .9, ease: 'expo.out', stagger: .07, clearProps: 'transform', scrollTrigger: { trigger: g, start: 'top 88%' } }));
+      else $$('.ws-g li', page).forEach((l, i) => gsap.from($('.ws-p', l), { rotationX: 38, transformPerspective: 1100, transformOrigin: '50% 100%', y: 90, scale: .92, ease: 'power2.out', scrollTrigger: { trigger: l, start: 'top 100%', end: 'top 48%', scrub: .4 } }));
       $$('.aw .rail', page).forEach(r => gsap.from($$(':scope>*', r).slice(0, 7), { x: 260, rotate: 9, duration: 1.1, ease: 'expo.out', stagger: .06, clearProps: 'transform', scrollTrigger: { trigger: r, start: 'top 90%' } }));
       const wg = $('.gm-i', page); if (wg) gsap.from(wg, { rotate: -7, y: 90, scale: .88, ease: 'power2.out', scrollTrigger: { trigger: wg, start: 'top 98%', end: 'top 46%', scrub: .5 } });
 
@@ -409,7 +427,7 @@
     if (busy) return; busy = true; closeMenu(); label(); const { file, query, hash } = parts(href);
     const want = fetch(file).then(r => { if (!r.ok) throw r; return r.text(); }); want.catch(() => {});
     try {
-      if (calm) await want; else { lenis.stop(); await closeKey(colour); }
+      if (calm) await want; else { lenis?.stop(); await closeKey(colour); }
       const doc = new DOMParser().parseFromString(await want, 'text/html'), next = doc.getElementById('page'); if (!next) throw 0;
       stop?.(); next.dataset.file = file; next.dataset.query = query; $('#page').replaceWith(next); document.title = doc.title; live = file;
       for (const s of ['meta[name=description]', 'link[rel=canonical]', 'meta[property="og:url"]', 'meta[property="og:title"]']) { const a = $(s), b = doc.querySelector(s); if (a && b) a.replaceWith(b); }
@@ -421,7 +439,9 @@
   }
   addEventListener('click', e => {
     const a = e.target.closest?.('a[href]'); if (!a || a.target || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    const h = a.getAttribute('href'); if (!/^[\w-]+\.html(\?[\w=&-]+)?(#[\w-]+)?$/.test(h)) return; e.preventDefault(); const p = parts(h);
+    const h = a.getAttribute('href');
+    if (!lenis && /^#[\w-]+$/.test(h)) { const t = document.getElementById(h.slice(1)); if (t) { e.preventDefault(); glide(t.getBoundingClientRect().top + scrollY); } return; }
+    if (!/^[\w-]+\.html(\?[\w=&-]+)?(#[\w-]+)?$/.test(h)) return; e.preventDefault(); const p = parts(h);
     if (p.file === live && !p.query) { closeMenu(); const t = p.hash && document.getElementById(p.hash); glide(t ? t.getBoundingClientRect().top + scrollY : 0); return; }
     keep(); const plate = a.classList.contains('next') && getComputedStyle(a).color === INK ? getComputedStyle(a).backgroundColor : undefined; go(h, true, 0, plate);
   });
