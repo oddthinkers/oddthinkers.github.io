@@ -109,7 +109,7 @@
 
     $$('[data-film],.pz', page).forEach(b => on(b, 'click', () => view.open(b)));
     $$('.drag', page).forEach(d => off.push(draggable(d, on)));
-    $$('[data-rail]', page).forEach(b => on(b, 'click', () => { const r = $('.rail', page); r.scrollBy({ left: (r.firstElementChild.offsetWidth + 18) * b.dataset.rail, behavior: calm ? 'auto' : 'smooth' }); }));
+    $$('[data-rail]', page).forEach(b => on(b, 'click', () => { const r = $('.rail', b.closest('[data-rails]') || page); r.scrollBy({ left: (r.firstElementChild.offsetWidth + 18) * (b.closest('[data-rails]') ? 2 : 1) * b.dataset.rail, behavior: calm ? 'auto' : 'smooth' }); }));
     $$('.ab-head,.peep,.ct-head,.me-head', page).forEach(h => on(h, 'click', () => { const l = $('.logo', h); if (calm) return; blink(l, 3); gsap.fromTo(h, { rotate: 0, scale: 1 }, { keyframes: { rotate: [0, -14, 11, -5, 0], scale: [1, .9, 1.07, .98, 1] }, duration: .9, ease: 'power2.out' }); }));
 
     /* buttons fill from where the pointer arrives, and lean towards it */
@@ -387,12 +387,12 @@
   }
 
   /* page changes: close the keyhole, swap the page, open it */
-  const parts = h => { const [f, s = ''] = h.split('?'); return { file: f || 'index.html', query: s }; };
+  const parts = h => { const [u, hash = ''] = h.split('#'), [f, s = ''] = u.split('?'); return { file: f || 'index.html', query: s, hash }; };
   let stop, busy = false, live = location.pathname.split('/').pop() || 'index.html';
   try { history.scrollRestoration = 'manual'; } catch { /* fine without it */ }
   const keep = () => { try { history.replaceState({ ...history.state, y: scrollY }, ''); } catch { /* not allowed in some frames */ } };
   async function go(href, push = true, y = 0, colour = '#d4ff00') {
-    if (busy) return; busy = true; closeMenu(); label(); const { file, query } = parts(href);
+    if (busy) return; busy = true; closeMenu(); label(); const { file, query, hash } = parts(href);
     const want = fetch(file).then(r => { if (!r.ok) throw r; return r.text(); }); want.catch(() => {});
     try {
       if (calm) await want; else { lenis.stop(); await closeKey(colour); }
@@ -400,18 +400,18 @@
       stop?.(); next.dataset.file = file; next.dataset.query = query; $('#page').replaceWith(next); document.title = doc.title; live = file;
       for (const s of ['meta[name=description]', 'link[rel=canonical]', 'meta[property="og:url"]', 'meta[property="og:title"]']) { const a = $(s), b = doc.querySelector(s); if (a && b) a.replaceWith(b); }
       if (push) { try { history.pushState({}, '', href); } catch { /* framed previews may refuse */ } }
-      lenis?.start(); top.classList.remove('on-dark', 'on-light', 'hide', 'nav-light'); jump(0); stop = start(false); ScrollTrigger.refresh(); jump(y); ScrollTrigger.update(); if (!calm) openKey();
+      lenis?.start(); top.classList.remove('on-dark', 'on-light', 'hide', 'nav-light'); jump(0); stop = start(false); ScrollTrigger.refresh(); const to = push && hash && document.getElementById(hash); jump(to ? to.getBoundingClientRect().top + scrollY : y); ScrollTrigger.update(); if (!calm) openKey();
       const m = $('main', next); m.tabIndex = -1; m.focus({ preventScroll: true }); m.style.outline = 'none';
     } catch { location.href = href; }
     busy = false;
   }
   addEventListener('click', e => {
     const a = e.target.closest?.('a[href]'); if (!a || a.target || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    const h = a.getAttribute('href'); if (!/^[\w-]+\.html(\?[\w=&-]+)?$/.test(h)) return; e.preventDefault(); const p = parts(h);
-    if (p.file === live && !p.query) { closeMenu(); glide(0); return; }
+    const h = a.getAttribute('href'); if (!/^[\w-]+\.html(\?[\w=&-]+)?(#[\w-]+)?$/.test(h)) return; e.preventDefault(); const p = parts(h);
+    if (p.file === live && !p.query) { closeMenu(); const t = p.hash && document.getElementById(p.hash); glide(t ? t.getBoundingClientRect().top + scrollY : 0); return; }
     keep(); const plate = a.classList.contains('next') && getComputedStyle(a).color === INK ? getComputedStyle(a).backgroundColor : undefined; go(h, true, 0, plate);
   });
-  addEventListener('popstate', e => { const f = location.pathname.split('/').pop() || 'index.html'; if (f !== live && !location.hash) go((/\.html$/.test(f) ? f : 'index.html') + location.search, false, e.state?.y || 0); });
+  addEventListener('popstate', e => { const f = location.pathname.split('/').pop() || 'index.html'; if (f !== live) go((/\.html$/.test(f) ? f : 'index.html') + location.search, false, e.state?.y || 0); });
 
   /* header tucks away on the way down; menu */
   let last = 0;

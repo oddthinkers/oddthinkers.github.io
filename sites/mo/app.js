@@ -1,0 +1,2 @@
+const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('visible')}),{threshold:.12});document.querySelectorAll('.reveal').forEach(x=>io.observe(x));
+document.querySelector('.menu')?.addEventListener('click',()=>{const n=document.querySelector('.nav nav');n.style.display=n.style.display==='flex'?'none':'flex';n.style.position='absolute';n.style.top='82px';n.style.left='0';n.style.right='0';n.style.padding='25px 7vw';n.style.background='#f4f1eb';n.style.flexDirection='column';});
