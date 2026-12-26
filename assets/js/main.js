@@ -305,6 +305,20 @@
       $$('.widefilm', page).forEach(w => gsap.from(w, { clipPath: 'inset(18% 24% round 40px)', scrollTrigger: { trigger: w, start: 'top 92%', end: 'top 25%', scrub: true } }));
       $$('.list li', page).forEach((l, i) => gsap.from($('h3', l), { x: i % 2 ? 120 : -120, opacity: 0, duration: .9, ease: 'expo.out', scrollTrigger: { trigger: l, start: 'top 97%' } }));
 
+      /* see all my works: each hand of cards opens as it arrives, the keyhole opens on the game, three rows drift past each other */
+      $$('.fan', page).forEach(f => { const c = $$('.fc', f), m = (c.length - 1) / 2; gsap.from(c, { xPercent: i => (m - i) * (c.length > 3 ? 62 : 74), yPercent: 46, rotate: i => (m - i) * 13, ease: 'power2.out', stagger: .05, scrollTrigger: { trigger: f, start: 'top 98%', end: 'top 34%', scrub: .5 } }); });
+      $$('.kh', page).forEach(k => gsap.from(k, { scale: .16, rotate: -24, ease: 'back.out(1.3)', scrollTrigger: { trigger: k.parentNode, start: 'top 90%', end: 'top 30%', scrub: .5 } }));
+      const flow = $('.flow', page); if (flow) $$('.fr', flow).forEach(r => {
+        const t = $('.ft', r), far = () => Math.min(0, innerWidth * 1.04 - t.scrollWidth), d = +r.dataset.dir;
+        gsap.fromTo(t, { x: () => d < 0 ? 0 : far() }, { x: () => d < 0 ? far() : 0, ease: 'none', scrollTrigger: { trigger: flow, start: 'top bottom', end: 'bottom top', scrub: .6, invalidateOnRefresh: true } });
+        on(r, 'focusin', e => { if (!e.target.matches(':focus-visible')) return; const b = e.target.getBoundingClientRect(); if (b.left < 20 || b.right > innerWidth - 20) gsap.to(t, { x: '+=' + (innerWidth / 2 - b.left - b.width / 2), duration: .4 }); });
+      });
+      /* the full page: campaign art arrives the way it does on its own page, sites tip up, videos and posts are dealt in */
+      $$('.cg-p', page).forEach(c => ScrollTrigger.create({ trigger: c, start: 'top 84%', once: true, onEnter: () => arrive($('.art', c)) }));
+      $$('.ws-g li', page).forEach((l, i) => gsap.from($('.ws-p', l), { rotationX: 38, transformPerspective: 1100, transformOrigin: '50% 100%', y: 90, scale: .92, ease: 'power2.out', scrollTrigger: { trigger: l, start: 'top 100%', end: 'top 48%', scrub: .4 } }));
+      $$('.aw .rail', page).forEach(r => gsap.from($$(':scope>*', r).slice(0, 7), { x: 260, rotate: 9, duration: 1.1, ease: 'expo.out', stagger: .06, clearProps: 'transform', scrollTrigger: { trigger: r, start: 'top 90%' } }));
+      const wg = $('.gm-i', page); if (wg) gsap.from(wg, { rotate: -7, y: 90, scale: .88, ease: 'power2.out', scrollTrigger: { trigger: wg, start: 'top 98%', end: 'top 46%', scrub: .5 } });
+
       /* mascots roll in */
       $$('.me-head,.ab-head', page).forEach(e => gsap.from($('svg', e), { rotate: -70, yPercent: 60, scale: .5, duration: 1.3, ease: 'elastic.out(1,.7)', delay: e.matches('.ab-head') ? lead + .1 : 0, scrollTrigger: { trigger: e, start: 'top 92%' } }));
       const ch = $('.ct-head', page); if (ch) gsap.from($('svg', ch), { yPercent: 70, rotate: 24, scale: .6, duration: 1.2, ease: 'back.out(1.6)', delay: lead + .2 });
